@@ -64,7 +64,7 @@ export const UsersTable = pgTable(
 
     departmentId: uuid("department_id").references(
       () => DepartmentsTable.id,
-      { onDelete: "cascade" }
+      { onDelete: "set null" }
     ),
 
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -76,6 +76,50 @@ export const UsersTable = pgTable(
   (table) => [
     uniqueIndex("users_email_unique").on(table.email),
     index("users_department_idx").on(table.departmentId),
+  ]
+);
+
+/* ======================================================
+   EMAIL VERIFICATION TOKENS
+====================================================== */
+
+export const EmailVerificationTokenTable = pgTable(
+  "email_verification_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey().notNull(),
+    email: text("email").notNull(),
+    token: uuid("token").notNull(),
+    expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("email_verification_token_unique")
+      .on(table.email, table.token),
+    uniqueIndex("email_verification_token_only_unique")
+      .on(table.token),
+    index("email_verification_email_idx").on(table.email),
+  ]
+);
+
+/* ======================================================
+   PASSWORD RESET TOKENS
+====================================================== */
+
+export const PasswordResetTokenTable = pgTable(
+  "password_reset_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey().notNull(),
+    email: text("email").notNull(),
+    token: uuid("token").notNull(),
+    expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("password_reset_token_unique")
+      .on(table.email, table.token),
+    uniqueIndex("password_reset_token_only_unique")
+      .on(table.token),
+    index("password_reset_email_idx").on(table.email),
   ]
 );
 
@@ -139,7 +183,6 @@ export const ExamsTable = pgTable(
     batchId: uuid("batch_id")
       .references(() => BatchesTable.id, { onDelete: "set null" }),
     examDate: date("exam_date").notNull(),
-    totalMarks: integer("marks_given"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
