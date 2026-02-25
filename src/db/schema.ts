@@ -18,6 +18,7 @@ export const UserRole = pgEnum("user_role", [
   "SUPER_ADMIN",
   "ADMIN",
   "TEACHER",
+  "USER",
 ]);
 
 export const CopyStatus = pgEnum("copy_status", [
@@ -32,23 +33,7 @@ export const AssignmentStatus = pgEnum("assignment_status", [
 ]);
 
 /* ======================================================
-   DEPARTMENTS
-====================================================== */
-
-export const DepartmentsTable = pgTable(
-  "departments",
-  {
-    id: uuid("id").defaultRandom().primaryKey().notNull(),
-    name: text("name").notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (table) => [
-    uniqueIndex("departments_name_unique").on(table.name),
-  ]
-);
-
-/* ======================================================
-   USERS
+   USERS TABLE (ORIGINAL STRUCTURE RESTORED)
 ====================================================== */
 
 export const UsersTable = pgTable(
@@ -57,15 +42,13 @@ export const UsersTable = pgTable(
     id: uuid("id").defaultRandom().primaryKey().notNull(),
     name: text("name").notNull(),
     email: text("email").notNull(),
+    emailVerified: timestamp("email_verified", { mode: "date" }),
     password: text("password").notNull(),
     mobile: text("mobile"),
 
-    role: UserRole("role").notNull(),
+    role: UserRole("role").default("USER").notNull(),
 
-    departmentId: uuid("department_id").references(
-      () => DepartmentsTable.id,
-      { onDelete: "set null" }
-    ),
+    departmentId: uuid("department_id"),
 
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
@@ -74,7 +57,12 @@ export const UsersTable = pgTable(
       .notNull(),
   },
   (table) => [
-    uniqueIndex("users_email_unique").on(table.email),
+    uniqueIndex("users_email_key").on(table.email),
+    index("users_name_email_mobile_idx").on(
+      table.name,
+      table.email,
+      table.mobile
+    ),
     index("users_department_idx").on(table.departmentId),
   ]
 );
@@ -90,14 +78,13 @@ export const EmailVerificationTokenTable = pgTable(
     email: text("email").notNull(),
     token: uuid("token").notNull(),
     expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex("email_verification_token_unique")
-      .on(table.email, table.token),
-    uniqueIndex("email_verification_token_only_unique")
-      .on(table.token),
-    index("email_verification_email_idx").on(table.email),
+    uniqueIndex("email_verification_tokens_email_token_key").on(
+      table.email,
+      table.token
+    ),
+    uniqueIndex("email_verification_tokens_token_key").on(table.token),
   ]
 );
 
@@ -112,15 +99,28 @@ export const PasswordResetTokenTable = pgTable(
     email: text("email").notNull(),
     token: uuid("token").notNull(),
     expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex("password_reset_token_unique")
-      .on(table.email, table.token),
-    uniqueIndex("password_reset_token_only_unique")
-      .on(table.token),
-    index("password_reset_email_idx").on(table.email),
+    uniqueIndex("password_reset_tokens_email_token_key").on(
+      table.email,
+      table.token
+    ),
+    uniqueIndex("password_reset_tokens_token_key").on(table.token),
   ]
+);
+
+/* ======================================================
+   DEPARTMENTS
+====================================================== */
+
+export const DepartmentsTable = pgTable(
+  "departments",
+  {
+    id: uuid("id").defaultRandom().primaryKey().notNull(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("departments_name_key").on(table.name)]
 );
 
 /* ======================================================
@@ -132,17 +132,13 @@ export const BatchesTable = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey().notNull(),
     name: text("name").notNull(),
-    departmentId: uuid("department_id")
-      .notNull()
-      .references(() => DepartmentsTable.id, { onDelete: "cascade" }),
+    departmentId: uuid("department_id").notNull(),
     startYear: integer("start_year").notNull(),
     endYear: integer("end_year").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
     index("batches_department_idx").on(table.departmentId),
-    uniqueIndex("batches_unique_per_department")
-      .on(table.name, table.departmentId),
   ]
 );
 
@@ -155,16 +151,12 @@ export const SubjectsTable = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey().notNull(),
     name: text("name").notNull(),
-    departmentId: uuid("department_id")
-      .notNull()
-      .references(() => DepartmentsTable.id, { onDelete: "cascade" }),
+    departmentId: uuid("department_id").notNull(),
     semester: integer("semester").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
     index("subjects_department_idx").on(table.departmentId),
-    uniqueIndex("subjects_unique_per_dept_sem")
-      .on(table.name, table.departmentId, table.semester),
   ]
 );
 
@@ -177,11 +169,8 @@ export const ExamsTable = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey().notNull(),
     name: text("name").notNull(),
-    subjectId: uuid("subject_id")
-      .notNull()
-      .references(() => SubjectsTable.id, { onDelete: "cascade" }),
-    batchId: uuid("batch_id")
-      .references(() => BatchesTable.id, { onDelete: "set null" }),
+    subjectId: uuid("subject_id").notNull(),
+    batchId: uuid("batch_id"),
     examDate: date("exam_date").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
@@ -200,12 +189,8 @@ export const CopiesTable = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey().notNull(),
     studentRollNo: text("student_roll_no").notNull(),
-    examId: uuid("exam_id")
-      .notNull()
-      .references(() => ExamsTable.id, { onDelete: "cascade" }),
-    uploadedBy: uuid("uploaded_by")
-      .notNull()
-      .references(() => UsersTable.id, { onDelete: "cascade" }),
+    examId: uuid("exam_id").notNull(),
+    uploadedBy: uuid("uploaded_by").notNull(),
     fileUrl: text("file_url").notNull(),
     status: CopyStatus("status").default("UPLOADED").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -213,8 +198,6 @@ export const CopiesTable = pgTable(
   (table) => [
     index("copies_exam_idx").on(table.examId),
     index("copies_status_idx").on(table.status),
-    uniqueIndex("copies_roll_exam_unique")
-      .on(table.studentRollNo, table.examId),
   ]
 );
 
@@ -226,15 +209,9 @@ export const AssignmentsTable = pgTable(
   "assignments",
   {
     id: uuid("id").defaultRandom().primaryKey().notNull(),
-    copyId: uuid("copy_id")
-      .notNull()
-      .references(() => CopiesTable.id, { onDelete: "cascade" }),
-    teacherId: uuid("teacher_id")
-      .notNull()
-      .references(() => UsersTable.id, { onDelete: "cascade" }),
-    assignedBy: uuid("assigned_by")
-      .notNull()
-      .references(() => UsersTable.id, { onDelete: "cascade" }),
+    copyId: uuid("copy_id").notNull(),
+    teacherId: uuid("teacher_id").notNull(),
+    assignedBy: uuid("assigned_by").notNull(),
     marksGiven: integer("marks_given"),
     status: AssignmentStatus("status").default("PENDING").notNull(),
     checkedAt: timestamp("checked_at"),
@@ -243,6 +220,5 @@ export const AssignmentsTable = pgTable(
   (table) => [
     index("assignments_teacher_idx").on(table.teacherId),
     index("assignments_copy_idx").on(table.copyId),
-    uniqueIndex("assignments_copy_unique").on(table.copyId),
   ]
 );

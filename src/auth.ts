@@ -9,23 +9,21 @@ import { findUserById } from "./actions/user";
 import { db } from "./db";
 
 export type ExtendedUser = DefaultSession["user"] & {
+  id: string;
   role: Role;
+  departmentId: string | null; // ✅ added
 };
 
 declare module "next-auth" {
-  /**
-   * Returned by `auth`, `useSession`, `getSession` and received as a prop on the `SessionProvider` React Context
-   */
   interface Session {
     user: ExtendedUser;
   }
 }
 
-
 declare module "next-auth/jwt" {
-  /** Returned by the `jwt` callback and `auth`, when using JWT sessions */
   interface JWT {
     role?: Role;
+    departmentId?: string | null; // ✅ added
   }
 }
 
@@ -42,30 +40,30 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
       if (!existingUser || !existingUser?.emailVerified) {
         return false;
       }
-
       return true;
     },
+
     async jwt({ token }) {
-      if (!token.sub) {
-        return token;
-      }
+      if (!token.sub) return token;
 
       const existingUser = await findUserById(token.sub);
-      if (!existingUser) {
-        return token;
-      }
+      if (!existingUser) return token;
 
       token.role = existingUser.role;
+      token.departmentId = existingUser.departmentId ?? null; // ✅ added
 
       return token;
     },
+
     async session({ session, token }) {
       if (token.sub && session.user) {
         session.user.id = token.sub;
       }
-
       if (token.role && session.user) {
         session.user.role = token.role;
+      }
+      if (session.user) {
+        session.user.departmentId = token.departmentId ?? null; // ✅ added
       }
 
       return session;
