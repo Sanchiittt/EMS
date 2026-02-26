@@ -37,3 +37,39 @@ export async function createBatch(data: {
 
   return res.json();
 }
+
+
+export async function updateBatch(
+  id: string,
+  data: {
+    name?: string;
+    startYear?: number;
+    endYear?: number;
+  }
+) {
+  const res = await fetch(`/api/batches/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+
+  if (!res.ok) {
+    throw new Error("Failed to update batch");
+  }
+
+  return res.json();
+}
+
+export async function deleteBatch(id: string) {
+  const res = await fetch(`/api/batches/${id}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    throw new Error("Failed to delete batch");
+  }
+
+  return res.json();
+}
