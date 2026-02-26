@@ -45,7 +45,7 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
 
     async jwt({ token }) {
       if (!token.sub) return token;
-
+      if (token.role && token.departmentId !== undefined) return token;
       const existingUser = await findUserById(token.sub);
       if (!existingUser) return token;
 

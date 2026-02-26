@@ -29,13 +29,18 @@ export const authRoutes: string[] = [
 export const protectedRoutes: Record<string, Role[]> = {
   "^/dashboard/super-admin(/.*)?$": ["SUPER_ADMIN"],
 
-  "^/dashboard/admin(/.*)?$": ["ADMIN"],
+  "^/dashboard/admin(/.*)?$": ["ADMIN", "SUPER_ADMIN"],
 
   "^/dashboard/teacher(/.*)?$": [
     "TEACHER",
+    "ADMIN", 
+    "SUPER_ADMIN"
   ],
 
   "^/dashboard/user(/.*)?$": [
     "USER",
+    "TEACHER",
+    "ADMIN", 
+    "SUPER_ADMIN"
   ],
 };
