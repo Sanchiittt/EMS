@@ -21,7 +21,26 @@ export const authRoutes: string[] = [
 ];
 
 // Routes which are protected with diffferent roles
+// export const protectedRoutes: Record<string, Role[]> = {
+//   "^/dashboard/admin(/.*)?$": ["ADMIN"],
+//   "^/dashboard/user(/.*)?$": ["USER"],
+// };
+
 export const protectedRoutes: Record<string, Role[]> = {
-  "^/dashboard/admin(/.*)?$": ["ADMIN"],
-  "^/dashboard/user(/.*)?$": ["USER"],
+  "^/dashboard/super-admin(/.*)?$": ["SUPER_ADMIN"],
+
+  "^/dashboard/admin(/.*)?$": ["ADMIN", "SUPER_ADMIN"],
+
+  "^/dashboard/teacher(/.*)?$": [
+    "TEACHER",
+    "ADMIN", 
+    "SUPER_ADMIN"
+  ],
+
+  "^/dashboard/user(/.*)?$": [
+    "USER",
+    "TEACHER",
+    "ADMIN", 
+    "SUPER_ADMIN"
+  ],
 };
