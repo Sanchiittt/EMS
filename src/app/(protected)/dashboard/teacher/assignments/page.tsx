@@ -612,6 +612,351 @@
 
 
 
+// "use client";
+
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+// } from "react";
+// import { Document, Page, pdfjs } from "react-pdf";
+// import "react-pdf/dist/Page/AnnotationLayer.css";
+// import "react-pdf/dist/Page/TextLayer.css";
+
+// pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+//   "pdfjs-dist/build/pdf.worker.min.mjs",
+//   import.meta.url
+// ).toString();
+
+// type Assignment = {
+//   id: string;
+//   studentRollNo: string;
+//   fileUrl: string;
+//   status: string;
+// };
+
+// type RubricItem = {
+//   id: string;
+//   title: string;
+//   maxMarks: number;
+// };
+
+// const RUBRIC: RubricItem[] = [
+//   { id: "q1", title: "Question 1", maxMarks: 20 },
+//   { id: "q2", title: "Question 2", maxMarks: 20 },
+//   { id: "q3", title: "Question 3", maxMarks: 20 },
+//   { id: "concept", title: "Concept Clarity", maxMarks: 20 },
+//   { id: "presentation", title: "Presentation", maxMarks: 20 },
+// ];
+
+// export default function TeacherEvaluationPage() {
+//   const [assignments, setAssignments] = useState<Assignment[]>([]);
+//   const [selected, setSelected] = useState<Assignment | null>(null);
+
+//   const [numPages, setNumPages] = useState(0);
+//   const [pageNumber, setPageNumber] = useState(1);
+//   const [scale, setScale] = useState(1.2);
+
+//   const [rubricMarks, setRubricMarks] = useState<
+//     Record<string, number>
+//   >({});
+
+//   const [remarks, setRemarks] = useState("");
+//   const [locked, setLocked] = useState(false);
+//   const [submitting, setSubmitting] = useState(false);
+
+//   const [pdfLoading, setPdfLoading] = useState(false);
+//   const [pdfError, setPdfError] = useState(false);
+
+//   /* ================= LOAD ASSIGNMENTS ================= */
+
+//   async function loadAssignments() {
+//     const res = await fetch("/api/assignments", {
+//       credentials: "include",
+//     });
+
+//     if (res.ok) {
+//       const data = await res.json();
+//       const pending = data.filter(
+//         (a: Assignment) => a.status === "PENDING"
+//       );
+//       setAssignments(pending);
+//       if (pending.length > 0 && !selected) {
+//         setSelected(pending[0]);
+//       }
+//     }
+//   }
+
+//   useEffect(() => {
+//     loadAssignments();
+//   }, []);
+
+//   /* ================= FIX PDF RELOAD ================= */
+
+//   const memoizedFile = useMemo(() => {
+//     if (!selected) return null;
+//     return selected.fileUrl;
+//   }, [selected]);
+
+//   /* ================= AUTOSAVE ================= */
+
+//   useEffect(() => {
+//     if (!selected) return;
+
+//     const saved = localStorage.getItem(
+//       `draft-${selected.id}`
+//     );
+
+//     if (saved) {
+//       const parsed = JSON.parse(saved);
+//       setRubricMarks(parsed.rubricMarks || {});
+//       setRemarks(parsed.remarks || "");
+//     } else {
+//       setRubricMarks({});
+//       setRemarks("");
+//     }
+//   }, [selected]);
+
+//   useEffect(() => {
+//     if (!selected) return;
+
+//     localStorage.setItem(
+//       `draft-${selected.id}`,
+//       JSON.stringify({ rubricMarks, remarks })
+//     );
+//   }, [rubricMarks, remarks, selected]);
+
+//   /* ================= KEYBOARD ================= */
+
+//   const handleKeyDown = useCallback(
+//     (e: KeyboardEvent) => {
+//       if (!selected) return;
+
+//       if (e.key === "ArrowRight" && pageNumber < numPages)
+//         setPageNumber((p) => p + 1);
+
+//       if (e.key === "ArrowLeft" && pageNumber > 1)
+//         setPageNumber((p) => p - 1);
+
+//       if (e.key === "+") setScale((s) => s + 0.1);
+//       if (e.key === "-")
+//         setScale((s) => Math.max(0.5, s - 0.1));
+//     },
+//     [pageNumber, numPages, selected]
+//   );
+
+//   useEffect(() => {
+//     window.addEventListener("keydown", handleKeyDown);
+//     return () =>
+//       window.removeEventListener("keydown", handleKeyDown);
+//   }, [handleKeyDown]);
+
+//   /* ================= PDF EVENTS ================= */
+
+//   function onDocumentLoadSuccess({ numPages }: any) {
+//     setNumPages(numPages);
+//     setPdfLoading(false);
+//     setPdfError(false);
+//   }
+
+//   function onDocumentLoadError() {
+//     setPdfLoading(false);
+//     setPdfError(true);
+//   }
+
+//   /* ================= TOTAL CALC ================= */
+
+//   const totalMarks = RUBRIC.reduce(
+//     (sum, item) =>
+//       sum + (rubricMarks[item.id] || 0),
+//     0
+//   );
+
+//   const maxTotal = RUBRIC.reduce(
+//     (sum, item) => sum + item.maxMarks,
+//     0
+//   );
+
+//   const progress = Math.round(
+//     (Object.keys(rubricMarks).length /
+//       RUBRIC.length) *
+//       100
+//   );
+
+//   /* ================= SUBMIT ================= */
+
+//   async function handleSubmit() {
+//     if (!selected) return;
+
+//     setSubmitting(true);
+
+//     await fetch(`/api/assignments/${selected.id}`, {
+//       method: "PATCH",
+//       headers: { "Content-Type": "application/json" },
+//       credentials: "include",
+//       body: JSON.stringify({
+//         marksGiven: totalMarks,
+//       }),
+//     });
+
+//     localStorage.removeItem(`draft-${selected.id}`);
+//     setLocked(true);
+//     setSubmitting(false);
+//     await loadAssignments();
+//   }
+
+//   /* ================= UI ================= */
+
+//   return (
+//     <div className="h-[calc(100vh-80px)] flex bg-gray-100">
+
+//       {/* PDF SIDE */}
+//       <div className="w-2/3 bg-gray-200 p-4 overflow-auto flex flex-col items-center">
+
+//         {selected && (
+//           <>
+//             <div className="flex gap-4 bg-white px-4 py-2 rounded-xl shadow mb-4">
+//               <button onClick={() => setPageNumber((p) => Math.max(1, p - 1))}>◀</button>
+//               <span>Page {pageNumber} / {numPages}</span>
+//               <button onClick={() => setPageNumber((p) => Math.min(numPages, p + 1))}>▶</button>
+//               <button onClick={() => setScale((s) => s + 0.1)}>Zoom +</button>
+//               <button onClick={() => setScale((s) => Math.max(0.5, s - 0.1))}>Zoom -</button>
+//             </div>
+
+//             {pdfLoading && (
+//               <div className="w-full h-[600px] bg-gray-300 animate-pulse rounded-xl" />
+//             )}
+
+//             {pdfError && (
+//               <div className="text-red-600">
+//                 Failed to load PDF
+//               </div>
+//             )}
+
+//             {!pdfError && memoizedFile && (
+//               <Document
+//                 file={memoizedFile}
+//                 onLoadSuccess={onDocumentLoadSuccess}
+//                 onLoadStart={() => setPdfLoading(true)}
+//                 onLoadError={onDocumentLoadError}
+//               >
+//                 <Page
+//                   pageNumber={pageNumber}
+//                   scale={scale}
+//                 />
+//               </Document>
+//             )}
+//           </>
+//         )}
+//       </div>
+
+//       {/* EVALUATION PANEL */}
+//       <div className="w-1/3 bg-white border-l flex flex-col">
+
+//         <div className="p-6 border-b">
+//           <h2 className="text-xl font-semibold">
+//             Evaluation Panel
+//           </h2>
+//           {selected && (
+//             <p className="text-sm text-muted-foreground">
+//               Roll No: {selected.studentRollNo}
+//             </p>
+//           )}
+//         </div>
+
+//         {selected && (
+//           <div className="flex-1 p-6 space-y-6 overflow-auto">
+
+//             {/* RUBRIC SECTION */}
+//             <div>
+//               <h3 className="text-sm font-semibold mb-3">
+//                 Rubric Scoring
+//               </h3>
+
+//               {RUBRIC.map((item) => (
+//                 <div key={item.id} className="mb-3">
+//                   <label className="text-sm">
+//                     {item.title} (Max {item.maxMarks})
+//                   </label>
+//                   <input
+//                     type="number"
+//                     disabled={locked}
+//                     value={rubricMarks[item.id] || ""}
+//                     onChange={(e) =>
+//                       setRubricMarks({
+//                         ...rubricMarks,
+//                         [item.id]: Number(e.target.value),
+//                       })
+//                     }
+//                     className="w-full border rounded px-3 py-2 mt-1"
+//                   />
+//                 </div>
+//               ))}
+//             </div>
+
+//             {/* TOTAL */}
+//             <div className="p-3 bg-gray-100 rounded">
+//               <div className="text-sm font-medium">
+//                 Total Marks: {totalMarks} / {maxTotal}
+//               </div>
+//             </div>
+
+//             {/* PROGRESS */}
+//             <div>
+//               <div className="text-sm">
+//                 Evaluation Progress: {progress}%
+//               </div>
+//               <div className="w-full bg-gray-200 h-2 rounded mt-1">
+//                 <div
+//                   className="bg-indigo-600 h-2 rounded"
+//                   style={{ width: `${progress}%` }}
+//                 />
+//               </div>
+//             </div>
+
+//             {/* REMARKS */}
+//             <div>
+//               <label className="text-sm font-medium">
+//                 Remarks
+//               </label>
+//               <textarea
+//                 disabled={locked}
+//                 value={remarks}
+//                 onChange={(e) =>
+//                   setRemarks(e.target.value)
+//                 }
+//                 rows={4}
+//                 className="w-full border rounded px-3 py-2 mt-1"
+//               />
+//             </div>
+
+//             <button
+//               onClick={handleSubmit}
+//               disabled={submitting || locked}
+//               className="w-full bg-indigo-600 text-white py-3 rounded-xl"
+//             >
+//               {locked
+//                 ? "Evaluation Submitted"
+//                 : submitting
+//                 ? "Submitting..."
+//                 : "Submit Evaluation"}
+//             </button>
+//           </div>
+//         )}
+//       </div>
+//     </div>
+//   );
+// }
+
+
+
+
+
+
+
+
+
 "use client";
 
 import {
@@ -658,9 +1003,8 @@ export default function TeacherEvaluationPage() {
   const [pageNumber, setPageNumber] = useState(1);
   const [scale, setScale] = useState(1.2);
 
-  const [rubricMarks, setRubricMarks] = useState<
-    Record<string, number>
-  >({});
+  const [rubricMarks, setRubricMarks] =
+    useState<Record<string, number>>({});
 
   const [remarks, setRemarks] = useState("");
   const [locked, setLocked] = useState(false);
@@ -682,6 +1026,7 @@ export default function TeacherEvaluationPage() {
         (a: Assignment) => a.status === "PENDING"
       );
       setAssignments(pending);
+
       if (pending.length > 0 && !selected) {
         setSelected(pending[0]);
       }
@@ -692,7 +1037,7 @@ export default function TeacherEvaluationPage() {
     loadAssignments();
   }, []);
 
-  /* ================= FIX PDF RELOAD ================= */
+  /* ================= MEMO FILE ================= */
 
   const memoizedFile = useMemo(() => {
     if (!selected) return null;
@@ -716,6 +1061,8 @@ export default function TeacherEvaluationPage() {
       setRubricMarks({});
       setRemarks("");
     }
+
+    setLocked(false);
   }, [selected]);
 
   useEffect(() => {
@@ -811,7 +1158,7 @@ export default function TeacherEvaluationPage() {
   return (
     <div className="h-[calc(100vh-80px)] flex bg-gray-100">
 
-      {/* PDF SIDE */}
+      {/* ================= PDF SIDE ================= */}
       <div className="w-2/3 bg-gray-200 p-4 overflow-auto flex flex-col items-center">
 
         {selected && (
@@ -851,9 +1198,10 @@ export default function TeacherEvaluationPage() {
         )}
       </div>
 
-      {/* EVALUATION PANEL */}
+      {/* ================= RIGHT PANEL ================= */}
       <div className="w-1/3 bg-white border-l flex flex-col">
 
+        {/* HEADER */}
         <div className="p-6 border-b">
           <h2 className="text-xl font-semibold">
             Evaluation Panel
@@ -865,10 +1213,10 @@ export default function TeacherEvaluationPage() {
           )}
         </div>
 
+        {/* SCROLLABLE CONTENT */}
         {selected && (
           <div className="flex-1 p-6 space-y-6 overflow-auto">
 
-            {/* RUBRIC SECTION */}
             <div>
               <h3 className="text-sm font-semibold mb-3">
                 Rubric Scoring
@@ -895,14 +1243,12 @@ export default function TeacherEvaluationPage() {
               ))}
             </div>
 
-            {/* TOTAL */}
             <div className="p-3 bg-gray-100 rounded">
               <div className="text-sm font-medium">
                 Total Marks: {totalMarks} / {maxTotal}
               </div>
             </div>
 
-            {/* PROGRESS */}
             <div>
               <div className="text-sm">
                 Evaluation Progress: {progress}%
@@ -915,7 +1261,6 @@ export default function TeacherEvaluationPage() {
               </div>
             </div>
 
-            {/* REMARKS */}
             <div>
               <label className="text-sm font-medium">
                 Remarks
@@ -944,6 +1289,34 @@ export default function TeacherEvaluationPage() {
             </button>
           </div>
         )}
+
+        {/* ================= BOTTOM COPY SELECTOR ================= */}
+        <div className="border-t p-4 bg-gray-50 max-h-48 overflow-auto">
+          <h3 className="text-sm font-medium mb-2">
+            Pending Copies
+          </h3>
+
+          <div className="space-y-2">
+            {assignments.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => {
+                  setSelected(a);
+                  setPageNumber(1);
+                  setLocked(false);
+                }}
+                className={`w-full text-left px-3 py-2 rounded-lg text-sm transition ${
+                  selected?.id === a.id
+                    ? "bg-indigo-100 text-indigo-700"
+                    : "hover:bg-gray-100"
+                }`}
+              >
+                {a.studentRollNo}
+              </button>
+            ))}
+          </div>
+        </div>
+
       </div>
     </div>
   );
